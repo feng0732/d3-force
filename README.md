@@ -478,3 +478,93 @@ If *x* is specified, sets the *x*-coordinate of the circle center to the specifi
 <a name="radial_y" href="#radial_y">#</a> <i>radial</i>.<b>y</b>([<i>y</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/radial.js)
 
 If *y* is specified, sets the *y*-coordinate of the circle center to the specified number and returns this force. If *y* is not specified, returns the current *y*-coordinate of the center, which defaults to zero.
+
+---
+
+## Incremental SVG Scene
+
+<a name="svg-scene" href="#svg-scene">#</a> d3.<b>createSvgScene</b>([<i>options</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/svg-scene.js)
+
+The force simulation above works on plain node objects; rendering is left to the caller. The incremental SVG scene layer builds on that same simulation to solve a specific problem: when a relationship graph receives nodes in batches, rebuilding the whole layout from scratch discards the positions the reader has learned. `createSvgScene` keeps a stable identity for every business id, connects the simulation's existing node initialization to SVG element generation, and returns markup you can display directly plus an independent, frozen SVG snapshot.
+
+```js
+import {createSvgScene} from "d3-force";
+
+const scene = createSvgScene({width: 960, height: 600, id: d => d.id});
+
+// Each commit is the COMPLETE desired batch for that frame.
+const result = scene.commit({
+  nodes: [{id: "Alice", name: "Alice"}, {id: "Bob", name: "Bob"}, {id: "Carol"}],
+  links: [
+    {source: "Alice", target: "Bob"},
+    {source: "Bob", target: "Carol"}
+  ]
+});
+
+// result.svg is the first-frame markup; result.snapshot is the same string,
+// frozen for later export. The scene is stopped by default; drive it manually:
+scene.tick(300);                 // or scene.start() for the live timer
+const liveSVG = scene.svg();     // current positions, regenerated on demand
+const snapshot = scene.snapshot(); // commit-frame string, never changes
+```
+
+In the browser you can mount the live scene into an element and let it re-render on every tick:
+
+```js
+const dispose = scene.mount("#graph"); // sets innerHTML and subscribes to tick
+```
+
+### Identity and first-frame continuity
+
+* Identity is the business id returned by the [`id`](#svg_scene_id) accessor (default `d => d.id`, falling back to `d.key`). Ids may be strings, numbers or booleans; `1` and `"1"` are distinct.
+* A node whose id already exists reuses the scene's canonical simulation record. Even if the commit replaces the data object with a new literal or changes the input order, the surviving node's `x`/`y` (the position currently displayed) and velocity are carried into the first frame of the new commit. Business fields (labels, colors, radii, domain data) are refreshed from the new object.
+* A new id gets a deterministic initial geometry derived from a hash of the id ([`seedGeometry`](#svg_scene_seedGeometry)); the same id always starts at the same point across scenes, processes and input orders. Per axis, explicit `fx`/`fy` fixed positions win, then supplied `x`/`y` coordinates, then the id-derived seed — only missing coordinates are filled.
+* The committed markup contains exactly one `<circle class="node" data-id="…">` per valid node and one `<line class="link" data-source="…" data-target="…">` per valid link, in batch order. Ids absent from the new batch (deleted nodes and their links) produce no elements. `scene.nodes()` and `scene.links()` are the same canonical records the renderer uses; `result.snapshotObject` carries commit-time `{id, x, y}` descriptors.
+* `scene.snapshot()` is the SVG string captured at the successful commit's first frame. It is an immutable string and does not change when the simulation ticks or later commits move nodes; an older snapshot keeps describing its own batch.
+
+### Transactional batches
+
+`commit` validates the entire prospective batch before touching scene state:
+
+* duplicate node ids (`DUPLICATE_NODE_ID`),
+* nodes without a usable id (`INVALID_NODE_ID`),
+* links whose `source`/`target` cannot resolve to a batch node (`INVALID_LINK_ENDPOINT`),
+* malformed nodes or links.
+
+On failure `commit` throws a `SceneBatchError` (with `.code` and an `.issues` array) and the previous scene — live markup, snapshot, simulation records and commit sequence — remains exactly as the last successful frame. A batch containing one invalid edge is rejected even if it also introduces valid new nodes.
+
+The ordinary simulation initialization is unchanged: `forceSimulation(nodes)` still assigns indices and the deterministic phyllotaxis fallback by array index, and all upstream behavior and tests remain compatible. The scene only pre-seeds id-based coordinates for identities it has not seen before.
+
+### Options
+
+* `width`, `height` (default `960`/`600`) and `centerX`, `centerY` (default half of width/height) define the SVG viewBox and the seed center.
+* `id` — business id accessor (default `d => d.id ?? d.key`); also bound to the internal `forceLink`.
+* `linkId` — optional stable link-key accessor; otherwise links are keyed by their endpoint pair (with occurrence suffixes for parallel edges).
+* `seedGeometry(id, index, node, context)` — override the deterministic id seed; `context` provides `{width, height, centerX, centerY, spread}`.
+* `nodeRadius`, `nodeFill`, `nodeStroke`, `nodeStrokeWidth`, `linkStroke`, `linkStrokeWidth`, `linkOpacity`, `label`, `labelFontSize`, `labelOffset`, `labelFill`, `fontFamily`, `title`, `svgClass` — constants or per-node/per-link accessors. Set `label: false` to omit text elements.
+* `linkDistance` (default `60`), `chargeStrength` (default `-60`) configure the default `forceLink`/`forceManyBody`; a `forceCenter` at the canvas center is added automatically. Set `defaultForces: false` to compose all forces yourself, pass `forces: {name: force}` or `forces(simulation, scene)`, or supply an existing `simulation` option (its timer state is respected).
+* `autoStart` (default `false` for scenes created by the factory) leaves the simulation stopped so commits are deterministic; call `scene.start()`/`scene.restart()` for the internal timer or `scene.tick(n)` for manual stepping.
+
+### Methods
+
+* `scene.commit(nodes, links)` / `scene.commit({nodes, links})` (aliases `update`, `setData`, `load`, `applyBatch`, `submit`) — validate, merge and render a complete batch; returns a commit result `{ok, seq, scene, svg, current, snapshot, snapshotObject, nodes, links, added, retained, removed, counts}`.
+* `scene.svg()` / `scene.renderSVG()` / `scene.toSVG()` / `scene.toString()` / `scene.render()` / `scene.getSVG()` — current live SVG markup.
+* `scene.snapshot()` / `scene.snapshotSVG()` / `scene.getSnapshot()` / `scene.captureSnapshot()` / `scene.exportSnapshot()` — frozen commit-frame SVG string.
+* `scene.getSnapshotObject()` — the frozen `{svg, seq, nodes, links}` descriptor object of the latest commit.
+* `scene.nodes()`, `scene.links()` — canonical committed records (link endpoints rebound to node records).
+* `scene.tick(iterations)`, `scene.stop()`, `scene.start()`, `scene.restart()`, `scene.on(typenames, listener)` — thin wrappers over the underlying `forceSimulation`; `scene.simulation` exposes it directly.
+* `scene.mount(target)` — browser-only; injects live markup into an element or selector and updates it on `tick`; returns a disposer.
+
+A one-shot helper is also available:
+
+```js
+import {createIncrementalSvgLayout} from "d3-force";
+
+const result = createIncrementalSvgLayout(
+  {nodes: [{id: "a"}, {id: "b"}], links: [{source: "a", target: "b"}]},
+  {width: 640, height: 480}
+);
+// result.svg / result.snapshot / result.scene
+```
+
+The same module is reachable from `src/scene.js`, `src/svg.js`, `src/incremental-scene.js` and `src/graph-scene.js`, and the factory is exported under the aliases `svgScene`, `createSVGScene`, `createScene`, `incrementalSvgScene`, `svgGraph`, `createSvgGraph`, `createGraphScene`.
