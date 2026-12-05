@@ -478,3 +478,83 @@ If *x* is specified, sets the *x*-coordinate of the circle center to the specifi
 <a name="radial_y" href="#radial_y">#</a> <i>radial</i>.<b>y</b>([<i>y</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/radial.js)
 
 If *y* is specified, sets the *y*-coordinate of the circle center to the specified number and returns this force. If *y* is not specified, returns the current *y*-coordinate of the center, which defaults to zero.
+
+### Concentric rings
+
+The concentric-ring scene connects the approximate [radial force](#forceRadial) to an exact, displayable and exportable picture. A scene groups nodes into categories (rings); for a caller-supplied transition *progress* it computes every ring’s center and radius, every node’s position, and every link endpoint at that same instant, so the picture never disagrees with the layout.
+
+<a name="ringScene" href="#ringScene">#</a> d3.<b>ringScene</b>([<i>rings</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+Creates a new concentric-ring scene. *rings* is an optional array of ring configurations, each `{id, x, y, radius}`; *id* also accepts the aliases `category` or `name`, and the center may be given as `center: [x, y]` or `cx`/`cy`. The first ring id is also the default *node* accessor (see [*scene*.node](#scene_node)). The scene begins fully resolved at progress 0.
+
+```js
+const scene = d3.ringScene([
+  {id: "a", x: 0, y: 0, radius: 100},
+  {id: "b", x: 300, y: 200, radius: 40}
+]).nodes(nodes).links(links);
+
+scene.target({a: {x: 500, y: 400, radius: 30}, b: {x: 0, y: 0, radius: 120}});
+scene.progress(0.5);
+const frame = scene.frame(); // rings, nodes and links at progress 0.5
+const svg = scene.toSVG();  // the same frame as standalone SVG
+```
+
+<a name="scene_progress" href="#scene_progress">#</a> <i>scene</i>.<b>progress</b>([<i>progress</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+If *progress* is specified, sets the transition progress, clamped to the range [0,1], and returns the scene. If *progress* is not specified, returns the current progress, which defaults to zero. Ring centers and radii move linearly from their source geometry to their [target](#scene_target) geometry; a node keeps the azimuth it had relative to its ring’s center, and its radial distance is expressed as a fraction of the ring radius. Consequently a ring that collapses to its center carries its nodes with it, and expanding it again restores the original bearings. Non-finite input throws.
+
+<a name="scene_target" href="#scene_target">#</a> <i>scene</i>.<b>target</b>([<i>target</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+If *target* is specified, sets the target geometry and returns the scene. *target* may be an object keyed by ring id or an array of `{id, x, y, radius}` configurations; a component that is omitted keeps its previous target, and a bare number is interpreted as the new radius. Every ring’s source geometry is frozen at the currently visible frame before the target is changed, and the progress resets to zero, so retargeting in the middle of a transition continues seamlessly from what the viewer can see instead of re-scattering the nodes. The whole batch is validated before any state changes; an unknown ring id, a non-finite or negative value, or a duplicate id throws and leaves the previous frame intact. If *target* is not specified, returns the current target geometry keyed by ring id.
+
+<a name="scene_rings" href="#scene_rings">#</a> <i>scene</i>.<b>rings</b>([<i>rings</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+If *rings* is specified, replaces the complete ring set (each ring fully resolved at the current frame) and returns the scene. The batch is validated atomically — duplicate ids, missing ids, non-finite centers and negative radii throw without leaving a half-applied update. A node may name a ring that is not yet present; such a node holds its own position until the ring is supplied. If *rings* is not specified, returns the current ring configurations.
+
+<a name="scene_nodes" href="#scene_nodes">#</a> <i>scene</i>.<b>nodes</b>([<i>nodes</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+If *nodes* is specified, sets the array of nodes and returns the scene; if not specified, returns the current nodes. Nodes are matched to the existing entries by object identity, so their stored bearings survive a re-adoption (as happens when the scene is [initialized as a force](#scene_force)).
+
+<a name="scene_links" href="#scene_links">#</a> <i>scene</i>.<b>links</b>([<i>links</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+If *links* is specified, sets the array of links and returns the scene; if not specified, returns the current links. A link’s `source` and `target` may be node objects, numeric indices into the node array, or node `id`s. Link endpoints are always computed from the same frame as the nodes and rings, so a line always joins the rendered positions of its endpoints.
+
+<a name="scene_node" href="#scene_node">#</a> <i>scene</i>.<b>node</b>([<i>node</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+If *node* is specified, sets the ring accessor and returns the scene. The accessor is invoked for each node, being passed the *node*, its zero-based *index* and the node array, and may return a ring id or an object `{id, angle}`. Alternatively *node* may be a property name. The accessor may be changed atomically: a mapping that references an unknown ring is accepted (the node waits for the ring), but any other error throws before the current scene changes.
+
+<a name="scene_matrix" href="#scene_matrix">#</a> <i>scene</i>.<b>matrix</b>([<i>transform</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+If *transform* is specified, sets the nested-group transform chain and returns the scene. *transform* may be an SVG transform string, a six-element matrix ⟨a,b,c,d,e,f⟩, a matrix object, or an array of any of these (outermost first); it may be null to clear the chain. The same hierarchy is used by [*scene*.world](#scene_world) and [*scene*.toSVG](#scene_toSVG), so the exported picture is the geometric image of the reported frame. A non-invertible chain (for example a zero scale) throws without disturbing the scene.
+
+<a name="scene_world" href="#scene_world">#</a> <i>scene</i>.<b>world</b>() · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+Returns the current frame with each ring, node and link endpoint mapped through the [*scene*.matrix](#scene_matrix) chain. Rings additionally report `worldX`, `worldY`, `worldRadiusX`, `worldRadiusY` (a circle maps to an ellipse under a general affine transform), and the composed matrix is returned as `matrix`. Nodes absent from the transform chain are unaffected; nodes with no ring keep their own coordinates.
+
+<a name="scene_frame" href="#scene_frame">#</a> <i>scene</i>.<b>frame</b>() · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+Returns the exact geometry at the current progress as a plain object `{progress, rings, nodes, links}`. Each ring is `{id, x, y, radius, from, to}`; each node is `{node, index, ring, x, y, active, angle, radius}`; each link is `{link, source, target, x1, y1, x2, y2}`. Nodes whose ring is not yet present are `active: false` and keep their own coordinates. This object is a snapshot: later progress changes do not mutate it.
+
+<a name="scene_update" href="#scene_update">#</a> <i>scene</i>.<b>update</b>() · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+Writes the current frame to the nodes themselves, setting each participating node’s *x* and *y* and zeroing its velocity; nodes without a ring (or whose ring is not yet present) are left untouched. Returns the applied frame.
+
+<a name="scene_force" href="#scene_force">#</a> <i>scene</i>.<b>force</b>() · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+Returns a force that applies the exact scene geometry on every tick, so an ordinary [simulation](#forceSimulation) can be composed with the ring scene: `simulation.force("ring", scene.force())`. The scene’s nodes are initialized from the simulation’s node array. The existing [radial force](#forceRadial) is unchanged and may be used independently or alongside.
+
+<a name="scene_fromRadial" href="#scene_fromRadial">#</a> <i>scene</i>.<b>fromRadial</b>(<i>radial</i>[, <i>options</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+Builds the ring set from a [radial force](#forceRadial): for each category the ring center comes from `options.centers[id]` (default ⟨`options.x`,`options.y`⟩, or ⟨0,0⟩) and its radius from the largest radius the radial force reports for that category’s nodes. Existing rings with no node are preserved. Returns the scene. This is the bridge from the approximate radial layout to the exact scene.
+
+<a name="scene_ringRadius" href="#scene_ringRadius">#</a> <i>scene</i>.<b>ringRadius</b>(<i>id</i>[, <i>radius</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+If *radius* is specified, retargets the radius of the ring with the given *id* (equivalent to [`target({[id]: {radius}})`](#scene_target)) and returns the scene; otherwise returns the visible radius at the current progress. Unknown ids throw.
+
+<a name="scene_ringCenter" href="#scene_ringCenter">#</a> <i>scene</i>.<b>ringCenter</b>(<i>id</i>[, <i>x</i>, <i>y</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+If *x* and *y* (or `[x, y]`) are specified, retargets the center of the ring with the given *id* and returns the scene; otherwise returns the visible center `[x, y]` at the current progress. Unknown ids throw.
+
+<a name="scene_toSVG" href="#scene_toSVG">#</a> <i>scene</i>.<b>toSVG</b>([<i>options</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/ringScene.js)
+
+Returns the current frame as a standalone SVG string. The `viewBox` is derived from the same frame that is exported, so a moved ring center or a collapsed radius cannot clip the picture. Rings, links and nodes are emitted as `<circle class="ring" data-ring>`, `<line class="link">` and `<circle class="node" data-index data-ring>` elements; the scene’s [transform chain](#scene_matrix) is nested inside `options.transform`, preserving the same hierarchy and coordinate meaning as [*scene*.world](#scene_world). Options: *padding* (default 10), *width*, *height*, *viewBox*, *transform*, *ringTransform*, *linkTransform*, *nodeTransform* (per-element extra group transforms), *nodeRadius* (number or accessor; defaults to 3), *ringStroke*, *ringStrokeWidth*, *ringFill*, *nodeFill*, *linkStroke*, *linkStrokeWidth*. Attribute values are XML-escaped. The returned string is an independent snapshot and does not change as the scene advances.
