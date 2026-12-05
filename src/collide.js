@@ -28,6 +28,13 @@ export default function(radius) {
         ri,
         ri2;
 
+    // Re-read the radius accessor for the current node set on every pass.
+    // Radius values (and the accessor itself) may change while the layout is
+    // running (for example via force.radius or by mutating node data); the
+    // collision constraint must use the fresh radii together with the
+    // predicted positions, never the radii cached at initialization.
+    initialize();
+
     for (var k = 0; k < iterations; ++k) {
       tree = quadtree(nodes, x, y).visitAfter(prepare);
       for (i = 0; i < n; ++i) {
