@@ -58,6 +58,16 @@ Creates a new simulation with the specified array of [*nodes*](#simulation_nodes
 
 Restarts the simulation’s internal timer and returns the simulation. In conjunction with [*simulation*.alphaTarget](#simulation_alphaTarget) or [*simulation*.alpha](#simulation_alpha), this method can be used to “reheat” the simulation during interaction, such as when dragging a node, or to resume the simulation after temporarily pausing it with [*simulation*.stop](#simulation_stop).
 
+<a name="simulation_reheat" href="#simulation_reheat">#</a> <i>simulation</i>.<b>reheat</b>([<i>nodes</i>][, <i>alpha</i>]) · [Source](https://github.com/d3/d3-force/blob/master/src/simulation.js)
+
+Reheats a local part of the layout after the simulation has cooled down, such as when a few nodes have been repositioned by dragging, and returns the simulation. The current [*alpha*](#simulation_alpha) is set to the specified *alpha*, which defaults to 1; each of the specified [*nodes*](#simulation_nodes) (a single node or an array of nodes) then receives a small random velocity impulse, while every other node keeps its current position and velocity. The [*alphaTarget*](#simulation_alphaTarget), [*alphaDecay*](#simulation_alphaDecay), [*alphaMin*](#simulation_alphaMin) and [*velocityDecay*](#simulation_velocityDecay) are left unchanged, so the simulation relaxes the perturbation along the same annealing curve and dispatches an [*end*](#simulation_on) event when it cools again, exactly as a normal run does. Fixed nodes (those with [*fx*](#simulation_nodes) or *fy*) receive no impulse.
+
+If the simulation’s timer halted naturally when it cooled, it is restarted automatically. If the simulation was paused with [*simulation*.stop](#simulation_stop), the reheat is applied but the timer remains stopped; advance the simulation manually with [*simulation*.tick](#simulation_tick), or resume it with [*simulation*.restart](#simulation_restart). If *nodes* is null or undefined, no velocity impulses are applied and only the alpha is raised. For example, after moving a dragged node to its new position:
+
+```js
+simulation.reheat([draggedNode], 0.3);
+```
+
 <a name="simulation_stop" href="#simulation_stop">#</a> <i>simulation</i>.<b>stop</b>() · [Source](https://github.com/d3/d3-force/blob/master/src/simulation.js)
 
 Stops the simulation’s internal timer, if it is running, and returns the simulation. If the timer is already stopped, this method does nothing. This method is useful for running the simulation manually; see [*simulation*.tick](#simulation_tick).

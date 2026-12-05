@@ -1,5 +1,6 @@
 import {dispatch} from "d3-dispatch";
 import {timer} from "d3-timer";
+import jiggle from "./jiggle.js";
 import lcg from "./lcg.js";
 
 export function x(d) {
@@ -23,7 +24,8 @@ export default function(nodes) {
       forces = new Map(),
       stepper = timer(step),
       event = dispatch("tick", "end"),
-      random = lcg();
+      random = lcg(),
+      manualStop = false;
 
   if (nodes == null) nodes = [];
 
@@ -87,11 +89,40 @@ export default function(nodes) {
     tick: tick,
 
     restart: function() {
-      return stepper.restart(step), simulation;
+      return manualStop = false, stepper.restart(step), simulation;
     },
 
     stop: function() {
-      return stepper.stop(), simulation;
+      return manualStop = true, stepper.stop(), simulation;
+    },
+
+    // Reheats a local subset of nodes after the layout has cooled down: the
+    // specified nodes receive a small velocity impulse so that the existing
+    // forces can relax the perturbation, while every other node keeps its
+    // current position and velocity. The alpha target, decay rate, minimum
+    // alpha and velocity decay are left untouched, so the simulation cools
+    // again along the same annealing curve and dispatches "end" exactly as a
+    // normal run does. When the timer halted naturally it is restarted; when
+    // the simulation was paused with stop(), the reheat is applied but the
+    // timer stays stopped, allowing manual tick() advancement.
+    reheat: function(subset, _) {
+      var i, n, node;
+
+      if (_ == null) _ = 1;
+      alpha = +_;
+
+      if (subset != null) {
+        if (!Array.isArray(subset)) subset = [subset];
+        for (i = 0, n = subset.length; i < n; ++i) {
+          node = subset[i];
+          if (node.fx == null) node.vx += jiggle(random);
+          if (node.fy == null) node.vy += jiggle(random);
+        }
+      }
+
+      if (manualStop) return simulation;
+      stepper.restart(step);
+      return simulation;
     },
 
     nodes: function(_) {
