@@ -11,6 +11,18 @@ function find(nodeById, nodeId) {
   return node;
 }
 
+// Resolves a link endpoint against the current node collection. Identifiers
+// (strings or numbers) are looked up through the id map; object references
+// that already belong to the collection are kept. Object references left over
+// from a previous collection (for example after an incremental load replaced
+// the node objects) are re-bound through the id accessor so the link joins the
+// new collection instead of mutating detached nodes.
+function rebindEndpoint(nodeById, nodeSet, endpoint, id) {
+  if (typeof endpoint !== "object") return find(nodeById, endpoint);
+  if (nodeSet.has(endpoint)) return endpoint;
+  return find(nodeById, id(endpoint));
+}
+
 export default function(links) {
   var id = index,
       strength = defaultStrength,
@@ -53,12 +65,13 @@ export default function(links) {
         n = nodes.length,
         m = links.length,
         nodeById = new Map(nodes.map((d, i) => [id(d, i, nodes), d])),
+        nodeSet = new Set(nodes),
         link;
 
     for (i = 0, count = new Array(n); i < m; ++i) {
       link = links[i], link.index = i;
-      if (typeof link.source !== "object") link.source = find(nodeById, link.source);
-      if (typeof link.target !== "object") link.target = find(nodeById, link.target);
+      link.source = rebindEndpoint(nodeById, nodeSet, link.source, id);
+      link.target = rebindEndpoint(nodeById, nodeSet, link.target, id);
       count[link.source.index] = (count[link.source.index] || 0) + 1;
       count[link.target.index] = (count[link.target.index] || 0) + 1;
     }
